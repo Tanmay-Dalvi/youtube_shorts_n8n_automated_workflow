@@ -1,0 +1,24 @@
+# Dockerfile for the video-processor sidecar service
+# Uses standard python:3.11-slim (Debian-based) - has apt-get and pip
+FROM python:3.11-slim
+
+# Install system dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ffmpeg \
+    fonts-dejavu-core \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install Python packages
+RUN pip install --no-cache-dir \
+    edge-tts \
+    Pillow \
+    requests \
+    flask \
+    gunicorn
+
+WORKDIR /app
+COPY scripts/processor_api.py /app/processor_api.py
+
+EXPOSE 8080
+CMD ["gunicorn", "--workers=1", "--timeout=300", "--bind=0.0.0.0:8080", "processor_api:app"]

@@ -1,0 +1,30 @@
+services:
+  n8n:
+    image: n8nio/n8n:latest
+    user: root
+    ports:
+      - "5678:5678"
+    environment:
+      - N8N_BASIC_AUTH_ACTIVE=true
+      - N8N_BASIC_AUTH_USER=admin
+      - N8N_BASIC_AUTH_PASSWORD=yourpassword
+      - GENERIC_TIMEZONE=Asia/Kolkata
+      - N8N_RESTRICT_FILE_ACCESS_TO=/root/.n8n:/videos
+    volumes:
+      - ./n8n_data:/root/.n8n
+      - ./videos:/videos
+    restart: unless-stopped
+    depends_on:
+      - video-processor
+
+  video-processor:
+    build:
+      context: .
+      dockerfile: Dockerfile.n8n
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./scripts:/scripts
+      - ./assets:/assets
+      - ./videos:/videos
+    restart: unless-stopped

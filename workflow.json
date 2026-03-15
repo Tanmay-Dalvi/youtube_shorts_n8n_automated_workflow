@@ -1,0 +1,187 @@
+{
+  "name": "YouTube Shorts - Motivational Quotes",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "hours", "hoursInterval": 24 }]
+        }
+      },
+      "id": "node-cron",
+      "name": "Daily Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "sendBody": true,
+        "contentType": "json",
+        "body": {
+          "model": "llama-3.3-70b-versatile",
+          "messages": [
+            {
+              "role": "user",
+              "content": "Generate a short motivational quote for a YouTube Short. Return ONLY valid JSON with no markdown:\n{\"quote\": \"max 15 words, powerful and original\", \"author\": \"Famous person or Unknown\", \"theme\": \"one of: resilience, success, mindset, courage, gratitude\", \"image_prompt\": \"Cinematic dark moody vertical 9:16 background scene. No faces, no people, no text, ultra-detailed, photorealistic, dramatic lighting, 8K. Example: Storm clouds parting over a lone mountain peak at golden hour\"}"
+            }
+          ],
+          "temperature": 0.9
+        },
+        "options": {}
+      },
+      "id": "node-groq",
+      "name": "Generate Quote (Gemini)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const response = $input.first().json;\nconst text = response.choices[0].message.content;\nconst cleaned = text.replace(/```json\\n?/g, '').replace(/```\\n?/g, '').trim();\nconst parsed = JSON.parse(cleaned);\nreturn [{ json: parsed }];"
+      },
+      "id": "node-parse",
+      "name": "Parse Gemini Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [720, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://video-processor:8080/generate-image",
+        "sendBody": true,
+        "contentType": "json",
+        "body": {
+          "image_prompt": "={{ $json.image_prompt }}",
+          "hf_token": "PASTE_YOUR_HF_TOKEN_HERE"
+        },
+        "options": { "timeout": 120000 }
+      },
+      "id": "node-gen-image",
+      "name": "Generate Background Image",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [960, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://video-processor:8080/tts",
+        "sendBody": true,
+        "contentType": "json",
+        "body": {
+          "quote": "={{ $('Parse Gemini Response').item.json.quote }}"
+        },
+        "options": { "timeout": 60000 }
+      },
+      "id": "node-tts",
+      "name": "Generate Voice (TTS)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1200, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://video-processor:8080/build-video",
+        "sendBody": true,
+        "contentType": "json",
+        "body": {
+          "quote": "={{ $('Parse Gemini Response').item.json.quote }}",
+          "author": "={{ $('Parse Gemini Response').item.json.author }}"
+        },
+        "options": { "timeout": 300000 }
+      },
+      "id": "node-video",
+      "name": "Build Video (FFmpeg)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1440, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "http://video-processor:8080/get-video",
+        "options": {
+          "response": { "response": { "responseFormat": "file" } },
+          "timeout": 30000
+        }
+      },
+      "id": "node-dl-video",
+      "name": "Download Video",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1680, 300]
+    },
+    {
+      "parameters": {
+        "title": "={{ $('Parse Gemini Response').item.json.quote + ' | #shorts #motivation' }}",
+        "categoryId": "22",
+        "options": {
+          "description": "={{ $('Parse Gemini Response').item.json.quote + '\\n\\n\u2014 ' + $('Parse Gemini Response').item.json.author + '\\n\\n#motivation #shorts #mindset #success #quotes' }}",
+          "privacyStatus": "public",
+          "tags": "motivation, shorts, mindset, success, quotes, motivational"
+        }
+      },
+      "id": "node-youtube",
+      "name": "Upload to YouTube",
+      "type": "n8n-nodes-base.youTube",
+      "typeVersion": 1,
+      "position": [1920, 300]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": { "__rl": true, "mode": "id", "value": "PASTE_YOUR_GOOGLE_SHEET_ID_HERE" },
+        "sheetName": { "__rl": true, "mode": "name", "value": "Sheet1" },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Date": "={{ new Date().toLocaleDateString('en-IN') }}",
+            "Quote": "={{ $('Parse Gemini Response').item.json.quote }}",
+            "Author": "={{ $('Parse Gemini Response').item.json.author }}",
+            "Theme": "={{ $('Parse Gemini Response').item.json.theme }}",
+            "YouTube_URL": "={{ $json.id ? 'https://youtube.com/shorts/' + $json.id : 'check studio' }}",
+            "Status": "Published"
+          }
+        }
+      },
+      "id": "node-sheets",
+      "name": "Log to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.4,
+      "position": [1920, 300]
+    }
+  ],
+  "connections": {
+    "Daily Trigger": {
+      "main": [[{ "node": "Generate Quote (Gemini)", "type": "main", "index": 0 }]]
+    },
+    "Generate Quote (Gemini)": {
+      "main": [[{ "node": "Parse Gemini Response", "type": "main", "index": 0 }]]
+    },
+    "Parse Gemini Response": {
+      "main": [[{ "node": "Generate Background Image", "type": "main", "index": 0 }]]
+    },
+    "Generate Background Image": {
+      "main": [[{ "node": "Generate Voice (TTS)", "type": "main", "index": 0 }]]
+    },
+    "Generate Voice (TTS)": {
+      "main": [[{ "node": "Build Video (FFmpeg)", "type": "main", "index": 0 }]]
+    },
+    "Build Video (FFmpeg)": {
+      "main": [[{ "node": "Download Video", "type": "main", "index": 0 }]]
+    },
+    "Download Video": {
+      "main": [[{ "node": "Upload to YouTube", "type": "main", "index": 0 }]]
+    },
+    "Upload to YouTube": {
+      "main": [[{ "node": "Log to Google Sheets", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": { "executionOrder": "v1", "saveManualExecutions": true },
+  "staticData": null,
+  "tags": []
+}

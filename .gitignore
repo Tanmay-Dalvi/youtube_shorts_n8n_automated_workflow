@@ -1,0 +1,20 @@
+# Environment variables & secrets
+.env
+
+# n8n Data (Contains database, credentials, workflows, user settings)
+n8n_data/
+
+# Generated Media Files (No need to version control large generated shorts)
+videos/*
+!videos/.gitkeep
+
+# Python cache & virtualenvs (if any added later)
+__pycache__/
+*.pyc
+.venv/
+venv/
+env/
+
+# OS generated files
+.DS_Store
+Thumbs.db
